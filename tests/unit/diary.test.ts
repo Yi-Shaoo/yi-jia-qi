@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Diary, Doc } from "../../src/lib/types";
 import { clearTextDraft, entryDraft, entryDraftKey, newDrafts, resolveEditor, saveTextDraft, todayDiaryAction } from "../../src/lib/components/diary/drafts";
-import { deletionDescription, diaryFields, invalidField, publication, savedPhotos, textChanges } from "../../src/lib/components/diary/entry";
+import { deletionDescription, diaryFields, invalidField, joinPatch, openSide, publication, savedPhotos, splitPairs, textChanges } from "../../src/lib/components/diary/entry";
 
 const day = "2099-06-07";
 const yesterday = "2099-06-06";
@@ -188,5 +188,29 @@ describe("日记发布与整篇删除", () => {
 		expect(deletionDescription({ ...d, jq: side })).toContain("1 张照片");
 		expect(deletionDescription({ ...d, yi: side, jq: side })).not.toContain("张照片");
 		expect(savedPhotos({ ...d, jq: d.yi })).toEqual(["a"]);
+	});
+});
+
+describe("同一天两边并排", () => {
+	const yiOnly = doc("yi-only", 1, { yi: { ...side, t: "宅家", pl: "家" } });
+	const jqOnly = doc("jq-only", 2, { title: "", jq: { ...side, t: "意面", photo: "p1" } });
+	const both = doc("both", 3, { yi: { ...side, t: "a" }, jq: { ...side, t: "b" } });
+
+	test("新写的一边找当天自己还空着的最早一篇", () => {
+		expect(openSide([jqOnly, yiOnly], "yi", day)?.id).toBe("jq-only");
+		expect(openSide([jqOnly, yiOnly], "jq", day)?.id).toBe("yi-only");
+		expect(openSide([both], "yi", day)).toBeNull();
+		expect(openSide([jqOnly], "yi", yesterday)).toBeNull();
+	});
+
+	test("并入时只写自己那一边，已有标题不被覆盖，空标题沿用对方", () => {
+		expect(joinPatch(yiOnly.data, jqOnly.data, "jq")).toEqual({ jq: jqOnly.data.jq });
+		expect(joinPatch(jqOnly.data, yiOnly.data, "yi")).toEqual({ yi: yiOnly.data.yi, title: "yi-only" });
+	});
+
+	test("各写一边的同日两篇配成一对，保留较早那篇；已写满的不参与", () => {
+		expect(splitPairs([both, jqOnly, yiOnly])).toEqual([{ keep: yiOnly, merge: jqOnly, side: "jq" }]);
+		expect(splitPairs([yiOnly, { ...jqOnly, data: { ...jqOnly.data, date: yesterday } }])).toEqual([]);
+		expect(splitPairs([yiOnly, doc("yi-2", 4, { yi: { ...side, t: "又一篇" } })])).toEqual([]);
 	});
 });

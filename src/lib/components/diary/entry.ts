@@ -60,8 +60,40 @@ export function publication(base: DiaryFields, form: DiaryFields, who: Who, curr
 	return { fields, side, patch, entry: { ...shared, yi: empty, jq: empty, [who]: side, c: Date.now() } satisfies Diary };
 }
 
+const byCreated = (a: Doc<Diary>, b: Doc<Diary>) => (a.data.c ?? 0) - (b.data.c ?? 0) || a.id.localeCompare(b.id);
+
 export function entryForToday(docs: Doc<Diary>[], date: string) {
-	return docs.filter((d) => d.data.date === date).sort((a, b) => (a.data.c ?? 0) - (b.data.c ?? 0) || a.id.localeCompare(b.id))[0] ?? null;
+	return docs.filter((d) => d.data.date === date).sort(byCreated)[0] ?? null;
+}
+
+/** 这一天里自己这边还空着的最早一篇：新写的日记应写进去，与对方的并排 */
+export function openSide(docs: Doc<Diary>[], who: Who, date: string) {
+	return docs.filter((d) => d.data.date === date && !sideHasContent(d.data[who])).sort(byCreated)[0] ?? null;
+}
+
+/** 把 `from` 里 `who` 这一边写进 `target`；target 没有标题时沿用 from 的标题 */
+export function joinPatch(target: Diary, from: Diary, who: Who): Partial<Diary> {
+	const patch: Partial<Diary> = { [who]: from[who] };
+	if (!target.title?.trim() && from.title?.trim()) patch.title = from.title;
+	return patch;
+}
+
+export interface SplitPair { keep: Doc<Diary>; merge: Doc<Diary>; side: Who }
+
+/** 同一天被拆成两篇、各只写了一边的日记：保留较早那篇，把较晚那篇的一边并进来 */
+export function splitPairs(docs: Doc<Diary>[]): SplitPair[] {
+	const days = new Map<string, Doc<Diary>[]>();
+	for (const d of docs) if (isDateKey(d.data.date)) days.set(d.data.date, [...(days.get(d.data.date) ?? []), d]);
+	const pairs: SplitPair[] = [];
+	for (const group of days.values()) {
+		const only = (w: Who) => group.filter((d) => sideHasContent(d.data[w]) && !sideHasContent(d.data[w === "yi" ? "jq" : "yi"])).sort(byCreated);
+		const yi = only("yi"), jq = only("jq");
+		for (let i = 0; i < Math.min(yi.length, jq.length); i++) {
+			const yiFirst = byCreated(yi[i], jq[i]) <= 0;
+			pairs.push(yiFirst ? { keep: yi[i], merge: jq[i], side: "jq" } : { keep: jq[i], merge: yi[i], side: "yi" });
+		}
+	}
+	return pairs;
 }
 
 export function savedPhotos(d: Diary): string[] {

@@ -8,6 +8,7 @@
 	import EmptyState from "$lib/components/EmptyState.svelte";
 	import Polaroid from "$lib/components/Polaroid.svelte";
 	import { todayDiaryAction } from "$lib/components/diary/drafts";
+	import { mergeSplitDiaries } from "$lib/components/diary/merge.svelte";
 	import { fileUrl } from "$lib/api";
 	import { useCollection } from "$lib/sync.svelte";
 	import { session } from "$lib/session.svelte";
@@ -42,6 +43,7 @@
 
 	const meta = useCollection("meta");
 	const diary = useCollection("diary");
+	mergeSplitDiaries(diary);
 	const daily = useCollection("daily");
 	const memories = useCollection("memories");
 	const wishes = useCollection("wishes");

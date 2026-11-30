@@ -15,7 +15,7 @@
 	import { deletePhoto, photoErrorMessage, uploadPhoto } from "$lib/upload";
 	import { fmtTime } from "$lib/dates";
 	import { WHO, otherOf } from "$lib/types";
-	import { deletionDescription, diaryFields, diaryTitle, invalidField, publication, savedPhotos, sideHasContent, textChanges, type DiaryFields } from "./entry";
+	import { deletionDescription, diaryFields, diaryTitle, invalidField, joinPatch, openSide, publication, savedPhotos, sideHasContent, textChanges, type DiaryFields } from "./entry";
 	import { clearTextDraft, entryDraftKey, saveTextDraft, type EditorTarget } from "./drafts";
 	import ImagePlus from "@lucide/svelte/icons/image-plus";
 	import X from "@lucide/svelte/icons/x";
@@ -31,7 +31,8 @@
 	const missing = $derived(!!item && !live);
 
 	let f = $state<DiaryFields>({ ...initial });
-	const anotherOnDate = $derived(!item && !!f.date && diary.docs.some((d) => d.data.date === f.date));
+	const joinTarget = $derived(!item && f.date ? openSide(diary.docs, who, f.date) : null);
+	const anotherOnDate = $derived(!item && !joinTarget && !!f.date && diary.docs.some((d) => d.data.date === f.date));
 	let open = $state(true);
 	let active = true;
 	let busy = $state<"upload" | "publish" | "delete" | null>(null);
@@ -170,7 +171,10 @@
 				return;
 			}
 			const previousPhoto = current?.data[who]?.photo;
-			const saved = item ? await diary.update(item.id, patch) : await diary.add(entry);
+			const join = item ? null : openSide(diary.docs, who, fields.date);
+			const saved = item ? await diary.update(item.id, patch)
+				: join ? await diary.update(join.id, joinPatch(join.data, entry, who))
+				: await diary.add(entry);
 			if (previousPhoto && !savedPhotos(saved.data).includes(previousPhoto)) void deletePhoto(previousPhoto);
 			const cleared = clearTextDraft(key, true);
 			finish();
@@ -241,6 +245,7 @@
 						</div>
 					</fieldset>
 				</div>
+				{#if joinTarget}<p class="text-xs text-muted-foreground" role="status">这一天已有《{diaryTitle(joinTarget.data)}》，发布后写在同一篇里，和 {WHO[other]} 的并排。</p>{/if}
 				{#if anotherOnDate}<p class="text-xs text-muted-foreground" role="status">这一天已有日记，发布会另存一篇。</p>{/if}
 				<div class="grid gap-1.5">
 					<Label for="dy-title">{f.kind === "together" ? "约会标题（必填）" : "标题"}</Label>

@@ -74,3 +74,36 @@ test("日记的两张明信片在窄屏叠放、桌面并排，保留作者、�
 	await yi.getByRole("button", { name: "改我的这一边" }).click();
 	await expect(page.getByRole("dialog").getByLabel("正文", { exact: true })).toBeFocused();
 });
+
+test("同一天各写一边：新写的一边并进已有那篇，已拆开的两篇自动放回一起", async ({ page, app }) => {
+	await page.clock.setFixedTime(new Date(2026, 10, 30, 0, 5));
+	const empty = { t: "", fav: "", photo: "" }, photo = await app.photo();
+	await app.put("diary", "jqday", { date: "2026-11-29", c: 2, kind: "apart", title: "", yi: empty, jq: { t: "吃了意面", fav: "摸到兔子", photo, pl: "床上" } });
+	await page.addInitScript(() => localStorage.setItem("dydraft:new:yi:1", JSON.stringify({ date: "2026-11-29", kind: "apart", title: "", place: "", text: "肚子疼宅家", fav: "", at: 1, version: 2 })));
+	await page.goto("/diary");
+	await page.getByRole("region", { name: "本机文字草稿" }).getByRole("button", { name: "继续写" }).click();
+	const editor = page.getByRole("dialog");
+	await expect(editor.getByText(/发布后写在同一篇里，和 Jia Qi 的并排/)).toBeVisible();
+	await editor.getByRole("button", { name: "发布", exact: true }).click();
+	await expect(editor).toHaveCount(0);
+	await expect(page.getByRole("article")).toHaveCount(1);
+	const [joined] = await app.docs("diary");
+	expect([joined.id, joined.data.yi.t, joined.data.jq.photo]).toEqual(["jqday", "肚子疼宅家", photo]);
+
+	await app.put("diary", "yi28", { date: "2026-11-28", c: 3, kind: "apart", title: "", yi: { ...empty, t: "Yi 先写" }, jq: empty });
+	await app.put("diary", "jq28", { date: "2026-11-28", c: 4, kind: "apart", title: "图书馆", yi: empty, jq: { ...empty, t: "JQ 另起一篇", photo } });
+	await expect.poll(async () => (await app.docs("diary")).map((d) => d.id).sort()).toEqual(["jqday", "yi28"]);
+	const merged = page.getByRole("article", { name: "图书馆" });
+	await expect(merged.getByRole("region", { name: "From Yi" })).toContainText("Yi 先写");
+	await expect(merged.getByRole("region", { name: "From Jia Qi" })).toContainText("JQ 另起一篇");
+	await expect(page.getByRole("article")).toHaveCount(2);
+	expect((await app.docs("diary")).find((d) => d.id === "yi28")?.data.jq.photo).toBe(photo);
+
+	await app.put("diary", "yi30", { date: "2026-11-30", c: 5, kind: "apart", title: "", yi: { ...empty, t: "Yi 今天" }, jq: empty });
+	await app.put("diary", "jq30", { date: "2026-11-30", c: 6, kind: "apart", title: "", yi: empty, jq: { ...empty, t: "JQ 今天" } });
+	await page.goto("/");
+	await expect(page.getByText("Yi 今天", { exact: true })).toBeVisible();
+	await expect(page.getByText("JQ 今天", { exact: true })).toBeVisible();
+	await expect.poll(async () => (await app.docs("diary")).map((d) => d.id).sort()).toEqual(["jqday", "yi28", "yi30"]);
+	expect((await page.request.get(`/files/${photo}`)).status()).toBe(200);
+});

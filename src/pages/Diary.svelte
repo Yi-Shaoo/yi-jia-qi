@@ -8,6 +8,7 @@
 	import DiaryEditor from "$lib/components/diary/DiaryEditor.svelte";
 	import { entryDraft, newDrafts, resolveEditor, todayDiaryAction, type DiaryRequest, type EditorTarget } from "$lib/components/diary/drafts";
 	import { diaryTitle } from "$lib/components/diary/entry";
+	import { mergeSplitDiaries } from "$lib/components/diary/merge.svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import { useCollection } from "$lib/sync.svelte";
@@ -27,6 +28,7 @@
 		b.data.date.localeCompare(a.data.date) || (b.data.c ?? 0) - (a.data.c ?? 0),
 	));
 	let editor = $state.raw<EditorTarget | null>(null);
+	mergeSplitDiaries(diary, () => !!editor);
 	let pudding: Pudding;
 
 	const newEntries = $derived(!editor && session.who ? newDrafts(session.who) : []);
